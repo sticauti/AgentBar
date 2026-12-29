@@ -1,0 +1,10 @@
+/target/
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.pdb
+stacks.json
+stacks.tmp
+preview.png
