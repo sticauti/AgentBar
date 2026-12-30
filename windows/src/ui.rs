@@ -25,6 +25,9 @@ impl State {
         if draw {
             panel(dc, r, border, 0);
             panel(dc, rect(1, 1, w - 2, b - 2), base, 8);
+            if b >= 20 && !s.edge {
+                panel(dc, rect(1, b - 10, w - 2, 10), base, 0);
+            }
         }
         if b < 20 {
             if draw {
@@ -373,6 +376,7 @@ impl State {
             add(14, "Lock when Windows locks", self.auto_lock);
             add(15, "Set or change password…", false);
             add(16, "Start at sign-in", startup(None));
+            add(19, "Show taskbar only with Windows key", self.win_taskbar);
             add(0, "", false);
             add(17, "How to use AgentBar", false);
             add(902, "", false);
@@ -471,7 +475,14 @@ impl State {
                 }
             }
             11 => self.compact = !self.compact,
-            12 => self.light = !self.light,
+            12 => {
+                self.light = !self.light;
+                for s in &self.stacks {
+                    if s.backing != 0 {
+                        InvalidateRect(s.backing as _, null(), 0);
+                    }
+                }
+            }
             13 => {
                 self.no_keys = !self.no_keys;
                 self.keys()
@@ -490,6 +501,7 @@ impl State {
             16 => {
                 startup(Some(!startup(None)));
             }
+            19 => self.taskbar_mode(!self.win_taskbar),
             17 => note(
                 h,
                 "Use + to add a window or drag its title bar onto the strip. Drag icons to reorder or transfer. Drag the stack name to move. Drag the outside edges or corners to resize the stack. Right-click for options. Click the stack name to choose a window or swap with another stack. Shift-drag the strip into a FancyZones zone to keep the full strip visible. Hover the top tab on a maximized window. The padlock toggles the privacy lock. The tray icon restores stacks.\n\nPrivacy locks hide managed windows from the desktop and normal task switching. Pinned shortcuts can launch new windows. Use Win+L to protect your entire session.",

@@ -52,7 +52,13 @@ fn main() {
         if h.is_null() {
             return;
         }
-        let corner = 2i32;
+        let corner = 1i32;
+        DwmSetWindowAttribute(
+            h,
+            DWMWA_BORDER_COLOR as _,
+            &0xfffffffeu32 as *const _ as _,
+            4,
+        );
         DwmSetWindowAttribute(
             h,
             DWMWA_WINDOW_CORNER_PREFERENCE as _,
@@ -94,3 +100,4 @@ mod credential;
 mod frame;
 mod parking;
 mod privacy;
+mod taskbar;

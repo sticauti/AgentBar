@@ -4,6 +4,25 @@ const RIGHT: u8 = 2;
 const TOP: u8 = 4;
 const BOTTOM: u8 = 8;
 
+pub unsafe fn new_backing() -> usize {
+    // Click-through fill behind the transparent top margin of the selected app.
+    let h = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+        wide("AgentBar.ResizeFrame").as_ptr(),
+        null(),
+        WS_POPUP,
+        0,
+        0,
+        0,
+        0,
+        null_mut(),
+        null_mut(),
+        GetModuleHandleW(null()),
+        null(),
+    );
+    SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
+    h as usize
+}
 pub unsafe fn new_frame() -> usize {
     let class = wide("AgentBar.ResizeFrame");
     let instance = GetModuleHandleW(null());
@@ -92,9 +111,26 @@ impl Stack {
             || !self.items.get(self.selected).is_some_and(|t| t.valid())
         {
             ShowWindow(f, SW_HIDE);
+            ShowWindow(self.backing as _, SW_HIDE);
             return;
         }
         let [x, y, w, h] = self.area;
+        let app = self.items[self.selected].win as HWND;
+        let b = height(self.h());
+        let backing = self.backing as HWND;
+        if IsIconic(app) == 0 && IsWindowVisible(app) != 0 && !parking::outside(app) {
+            SetWindowPos(
+                backing,
+                app,
+                x,
+                y + b,
+                w,
+                b / 2,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER,
+            );
+        } else {
+            ShowWindow(backing, SW_HIDE);
+        }
         let outer = (height(self.h()) / 12).max(3);
         let inner = (height(self.h()) / 12).max(3);
         let width = w + outer * 2;

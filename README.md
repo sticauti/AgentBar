@@ -5,7 +5,7 @@ Group app windows into stacks and switch between them from one bar.
 | Platform | Download | Requirements |
 | --- | --- | --- |
 | macOS | [AgentBar 4.0 for Mac](https://github.com/sticauti/AgentBar/releases/tag/v4.0) | Apple silicon, macOS 14 or newer |
-| Windows | [AgentBar 0.7.0 for Windows](https://github.com/sticauti/AgentBar/raw/refs/heads/main/windows/downloads/AgentBar-Windows-x64-0.7.0.zip) | 64-bit Windows, x64 |
+| Windows | [AgentBar 0.7.4 for Windows](https://github.com/sticauti/AgentBar/raw/refs/heads/main/windows/downloads/AgentBar-Windows-x64-0.7.4.zip) | 64-bit Windows, x64 |
 
 ## Windows
 
@@ -15,7 +15,7 @@ Extract the ZIP, run **AgentBar.exe**, then click **+** to add your first window
 
 Windows ZIP SHA-256
 
-`1a2139876a4b5a68fcd36beb2fdba04413aa8c451f786a4e4353ed4388f508f5`
+`8c4de1af468a362b91ceb9072707c61b0c0937ca65b85a5bf6d4ca78707db55d`
 
 ## Mac
 

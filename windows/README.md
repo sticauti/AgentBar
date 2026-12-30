@@ -1,6 +1,6 @@
-# AgentBar for Windows · 0.7 preview
+# AgentBar for Windows · 0.7.4 preview
 
-Download [AgentBar for Windows](downloads/AgentBar-Windows-x64-0.7.0.zip?raw=true), extract the ZIP and run AgentBar.exe on 64-bit Windows. The portable build is unsigned. Start at sign-in is off by default. Keep the executable in a stable location before enabling it.
+Download [AgentBar for Windows](downloads/AgentBar-Windows-x64-0.7.4.zip?raw=true), extract the ZIP and run AgentBar.exe on 64-bit Windows. The portable build is unsigned. Start at sign-in is off by default. Keep the executable in a stable location before enabling it.
 
 ## Your first stack
 
@@ -14,7 +14,13 @@ Download [AgentBar for Windows](downloads/AgentBar-Windows-x64-0.7.0.zip?raw=tru
 
 Click a stack name to select any of its windows. The Swap With section lists the other active stacks directly. Click a name there to exchange positions. Use Stacks to access windows in another group, or Settings for appearance, shortcuts and sign-in. Right-click an app icon for window actions.
 
-Hold Shift and drag anywhere on the strip, including an app icon, to show the FancyZones overlay. Release the mouse in a zone, then release Shift. Without Shift, dragging an icon still reorders it. You can also use Windows shortcuts or the app title bar. Shift-drag reserves room for the full strip above the app within the zone. Native maximize and keyboard snaps that leave no space above the app use a hover tab at the top center.
+Hold Shift and drag anywhere on the strip, including an app icon, to show the FancyZones overlay. Release the mouse in a zone, then release Shift. Without Shift, dragging an icon still reorders it. You can also use Windows shortcuts or the app title bar. Shift-drag reserves room for the full strip above the app within the zone. Keyboard snaps also reserve room for the strip. Native maximize uses a hover tab at the top center.
+
+## Windows-key taskbar
+
+In Settings, turn on **Show taskbar only with Windows key** to hide the primary taskbar until you tap the Windows key to open Start. Dismiss Start to hide it again. Stacks aligned to the bottom expand once when you enable this option. The taskbar then overlays them without resizing them.
+
+This optional feature uses a keyboard hook to detect a standalone Windows-key tap. It neither logs nor blocks input. Turning the setting off or quitting AgentBar restores the previous auto-hide setting. Secondary taskbars are unaffected.
 
 ## Passwords
 

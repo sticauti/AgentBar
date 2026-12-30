@@ -36,6 +36,8 @@ pub struct Stack {
     #[serde(skip)]
     pub frame: usize,
     #[serde(skip)]
+    pub backing: usize,
+    #[serde(skip)]
     pub extra: std::rc::Rc<std::cell::RefCell<Vec<Item>>>,
     #[serde(skip)]
     pub warning: std::cell::Cell<bool>,
@@ -51,6 +53,8 @@ pub struct Stack {
     pub maximized: bool,
     #[serde(skip)]
     pub expanded: bool,
+    #[serde(skip)]
+    pub last_fit: Option<std::time::Instant>,
     #[serde(skip)]
     pub hover: Option<i32>,
     #[serde(skip)]
@@ -70,6 +74,10 @@ pub struct State {
     pub no_keys: bool,
     pub pin: String,
     pub auto_lock: bool,
+    #[serde(default)]
+    pub win_taskbar: bool,
+    #[serde(skip)]
+    pub reveal: bool,
     #[serde(skip)]
     pub active: usize,
     #[serde(skip)]

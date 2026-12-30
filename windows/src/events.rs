@@ -63,8 +63,14 @@ unsafe fn bar() -> HWND {
     );
     DwmSetWindowAttribute(
         h,
+        DWMWA_BORDER_COLOR as _,
+        &0xfffffffeu32 as *const _ as _,
+        4,
+    );
+    DwmSetWindowAttribute(
+        h,
         DWMWA_WINDOW_CORNER_PREFERENCE as _,
-        &2i32 as *const _ as _,
+        &1i32 as *const _ as _,
         4,
     );
     h
@@ -93,15 +99,23 @@ pub unsafe fn start(h: HWND) {
     }
     for (i, s) in a.stacks.iter_mut().enumerate() {
         s.frame = frame::new_frame();
+        s.backing = frame::new_backing();
         s.bar = if i == 0 { h } else { bar() } as _;
         fit(&mut s.area)
     }
     a.displays();
+    for s in &mut a.stacks {
+        s.edge = s.maximized;
+    }
     a.bind();
     for s in &a.stacks {
         s.layout(false)
     }
     a.keys();
+    if a.win_taskbar || std::env::args_os().any(|v| v == "--win-taskbar") {
+        a.taskbar_mode(true);
+        a.save();
+    }
     tray(h, NIM_ADD);
     WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
     APP.with(|c| *c.borrow_mut() = Some(a));
@@ -113,6 +127,7 @@ pub unsafe fn start(h: HWND) {
         EVENT_OBJECT_LOCATIONCHANGE,
         EVENT_OBJECT_DESTROY,
         EVENT_SYSTEM_MINIMIZESTART,
+        EVENT_SYSTEM_MINIMIZEEND,
     ] {
         SetWinEventHook(
             e,
@@ -169,6 +184,7 @@ impl State {
             area,
             bar: bar() as _,
             frame: frame::new_frame(),
+            backing: frame::new_backing(),
             ..Default::default()
         });
         self.stacks[self.active].layout(false)
@@ -182,6 +198,7 @@ impl State {
                 name: "Stack 1".into(),
                 bar: s.bar,
                 frame: s.frame,
+                backing: s.backing,
                 area: s.area,
                 ..Default::default()
             };
@@ -191,6 +208,7 @@ impl State {
             let handles: Vec<_> = self.stacks.iter().map(|s| s.bar).collect();
             let removed = self.stacks.remove(i);
             DestroyWindow(removed.frame as _);
+            DestroyWindow(removed.backing as _);
             for (k, s) in self.stacks.iter_mut().enumerate() {
                 s.bar = handles[k];
                 s.layout(false)
@@ -232,6 +250,7 @@ impl State {
             .any(|s| s.locked || s.items.iter().any(|t| t.locked))
     }
     pub unsafe fn quit(&mut self) {
+        taskbar::stop();
         self.save();
         for s in &mut self.stacks {
             s.release()
@@ -252,6 +271,17 @@ impl State {
         }
         if e == EVENT_OBJECT_SHOW {
             return;
+        }
+        if self.win_taskbar {
+            if e == EVENT_SYSTEM_FOREGROUND && self.reveal {
+                SetTimer(self.stacks[0].h(), taskbar::TIMER, 120, None);
+            }
+            if e == EVENT_OBJECT_SHOW
+                && !self.reveal
+                && w == FindWindowW(wide("Shell_TrayWnd").as_ptr(), null())
+            {
+                ShowWindowAsync(w, SW_HIDE);
+            }
         }
         let own = self.owner(w as _);
         if e == EVENT_SYSTEM_FOREGROUND {
@@ -318,6 +348,9 @@ impl State {
                 t.win = 0;
                 t.icon = 0;
                 t.original = None;
+                if j == s.selected {
+                    s.frame_pos();
+                }
                 InvalidateRect(s.h(), null(), 0);
             }
             EVENT_SYSTEM_FOREGROUND => {
@@ -337,6 +370,17 @@ impl State {
                     s.follow(w);
                     s.place_strip(w);
                 }
+            }
+            EVENT_SYSTEM_MINIMIZEEND
+                if s.mini
+                    && s.selected == j
+                    && !s.covered()
+                    && IsIconic(w) == 0
+                    && IsWindowVisible(w) != 0 =>
+            {
+                s.mini = false;
+                s.follow(w);
+                s.place_strip(w);
             }
             EVENT_SYSTEM_MINIMIZESTART => {
                 if s.switching {
@@ -392,6 +436,37 @@ impl State {
         GetCursorPos(&mut p);
         if self.stacks[i].native_move {
             match m {
+                WM_MOVING => {
+                    // The shell moves only the strip. Preview the selected app
+                    // without resizing it or raising it over the zone overlay.
+                    let s = &self.stacks[i];
+                    if l != 0
+                        && !s.off
+                        && !s.mini
+                        && !s.covered()
+                        && let Some(t) = s.items.get(s.selected).filter(|t| t.valid())
+                    {
+                        let app = t.win as HWND;
+                        let mut outer = zeroed();
+                        if IsIconic(app) == 0
+                            && IsZoomed(app) == 0
+                            && GetWindowRect(app, &mut outer) != 0
+                        {
+                            let target = &*(l as *const RECT);
+                            let visible = bounds(app);
+                            SetWindowPos(
+                                app,
+                                null_mut(),
+                                target.left + outer.left - visible.left,
+                                target.top + height(h) + outer.top - visible.top,
+                                0,
+                                0,
+                                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+                            );
+                        }
+                    }
+                    return Some(1);
+                }
                 WM_TIMER if w == 6 => {
                     KillTimer(h, 6);
                     let s = &mut self.stacks[i];
@@ -445,6 +520,11 @@ impl State {
             }
         }
         match m {
+            taskbar::TAP_MSG if self.win_taskbar => {
+                self.reveal = true;
+                SetTimer(h, taskbar::TIMER, 180, None);
+            }
+            WM_TIMER if w == taskbar::TIMER => self.taskbar_tick(),
             WM_TIMER if w == 12 => {
                 self.stacks[i].verify_hidden();
             }
@@ -479,6 +559,15 @@ impl State {
             WM_TIMER if w == 7 => {
                 KillTimer(h, 7);
                 let s = &mut self.stacks[i];
+                if s.switching
+                    || s.native_move
+                    || s.resizing.is_some()
+                    || self.drag.is_some()
+                    || GetAsyncKeyState(VK_LBUTTON as _) < 0
+                {
+                    SetTimer(h, 7, 180, None);
+                    return Some(0);
+                }
                 if !s.off
                     && !s.mini
                     && !s.covered()
@@ -488,7 +577,20 @@ impl State {
                 {
                     let app = t.win as HWND;
                     s.follow(app);
-                    if s.edge && !s.maximized && IsIconic(app) == 0 {
+                    KillTimer(h, 7);
+                    if s.edge
+                        && !s.maximized
+                        && IsIconic(app) == 0
+                        && IsWindowVisible(app) != 0
+                        && !parking::outside(app)
+                    {
+                        // Avoid a resize loop if an app refuses this placement.
+                        if s.last_fit
+                            .is_some_and(|when| when.elapsed().as_millis() < 500)
+                        {
+                            return Some(0);
+                        }
+                        s.last_fit = Some(std::time::Instant::now());
                         s.edge = false;
                         s.expanded = false;
                         s.layout(false);
@@ -745,8 +847,10 @@ impl State {
 pub unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
     // Run the system drag outside the RefCell borrow: the modal Windows
     // move loop re-enters this procedure. FancyZones ignores popup toolbars.
-    if m == WM_NCCALCSIZE && GetWindowLongW(h, GWL_STYLE) as u32 & WS_CAPTION != 0 {
-        return 0;
+    if matches!(m, WM_NCCALCSIZE | WM_NCPAINT | WM_NCACTIVATE)
+        && GetWindowLongW(h, GWL_STYLE) as u32 & WS_CAPTION != 0
+    {
+        return if m == WM_NCACTIVATE { 1 } else { 0 };
     }
     if (m == WM_LBUTTONDOWN || m == WM_MOUSEMOVE) && w & 5 == 5
     /* MK_LBUTTON | MK_SHIFT */
@@ -768,6 +872,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize
             if s.native_move || s.off || s.mini || s.covered() {
                 return false;
             }
+            SetWindowRgn(h, null_mut(), 1);
             s.native_move = true;
             s.frame_pos();
             s.prev_style = GetWindowLongW(h, GWL_EXSTYLE);
@@ -806,6 +911,14 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize
         && h as usize == ROOT.load(Ordering::Relaxed)
     {
         tray(h, NIM_ADD);
+        APP.with(|c| {
+            if let Ok(mut app) = c.try_borrow_mut()
+                && let Some(a) = app.as_mut()
+                && a.win_taskbar
+            {
+                a.taskbar_mode(true);
+            }
+        });
         return 0;
     }
     let result = APP.with(|c| {
@@ -813,6 +926,15 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize
             return None;
         };
         let a = a.as_mut()?;
+        if a.stacks.iter().any(|s| s.backing == h as usize) {
+            if m == WM_PAINT {
+                paint(h, |dc, r| {
+                    panel(dc, r, if a.light { 0xfafafc } else { 0x18191d }, 0)
+                });
+                return Some(0);
+            }
+            return None;
+        }
         if let Some(i) = a.stacks.iter().position(|s| s.frame == h as usize) {
             return a.frame_message(i, h, m);
         }

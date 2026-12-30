@@ -168,6 +168,10 @@ impl Stack {
             self.area = area;
             self.edge = edge;
             self.maximized = zoom;
+            // Let the shell finish snapping before reserving the strip.
+            if edge && !zoom {
+                SetTimer(self.h(), 7, 180, None);
+            }
             self.place_strip(w);
 
             SetTimer(self.h(), 1, 450, None);
@@ -179,14 +183,33 @@ impl Stack {
         let overlay = self.edge
             && !self.covered()
             && self.items.get(self.selected).is_some_and(|t| t.valid());
-        if overlay && !self.expanded {
+        if overlay && self.maximized && !self.expanded {
             let small = (b * 3).min(width);
             x += (width - small) / 2;
             width = small;
             b = (b / 6).clamp(7, 15)
         }
         let z = if overlay || w.is_null() { HWND_TOP } else { w };
+        let mut old = zeroed();
+        GetWindowRect(self.h(), &mut old);
         SetWindowPos(self.h(), z, x, y, width, b, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+        if old.right - old.left != width
+            || old.bottom - old.top != b
+            || GetWindowRgnBox(self.h(), &mut old) == 0
+        {
+            let radius = (b / 3).max(2);
+            let shape = CreateRoundRectRgn(
+                0,
+                0,
+                width + 1,
+                b + 1 + if self.edge { 0 } else { radius },
+                radius,
+                radius,
+            );
+            if SetWindowRgn(self.h(), shape, 1) == 0 {
+                DeleteObject(shape);
+            }
+        }
         InvalidateRect(self.h(), null(), 0);
         self.frame_pos();
     }
@@ -494,12 +517,11 @@ mod reconnect_tests {
     use super::*;
     #[test]
     fn package_updates() {
-        let a =
-            r"C:\Program Files\WindowsApps\Example.App_1.0.100.0_x64__publisher\app\Example.exe";
-        let b = a.replace("100", "200");
+        let a = r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.6710.0_x64__publisher\app\ChatGPT.exe";
+        let b = a.replace("6710", "14179");
         assert!(same_app(a, &b));
         assert!(!same_app(a, &b.replace("publisher", "other")));
-        assert!(!same_app(a, &b.replace("Example.exe", "Helper.exe")));
+        assert!(!same_app(a, &b.replace("ChatGPT", "Helper")));
         assert!(!same_app(r"C:\Work\test.exe", r"C:\Other\test.exe"));
     }
     #[test]

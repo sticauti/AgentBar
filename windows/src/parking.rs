@@ -63,6 +63,7 @@ pub unsafe fn recovery_mode() -> bool {
     let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
     if !process.is_null() {
         if WaitForSingleObject(process, INFINITE) == WAIT_OBJECT_0 {
+            taskbar::restore(pid);
             EnumWindows(Some(recover), pid as isize);
         }
         CloseHandle(process);
